@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Extended user profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "conductor", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "BusPass": {
+      "title": "Bus Pass",
+      "description": "A digital bus pass issued to a user",
+      "type": "object",
+      "properties": {
+        "passId": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["student", "general"] },
+        "route": { "type": "string" },
+        "duration": { "type": "string", "enum": ["weekly", "monthly"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "validFrom": { "type": "string", "format": "date-time" },
+        "validTo": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["active", "expired", "pending"] },
+        "qrData": { "type": "string" }
+      },
+      "required": ["passId", "userId", "name", "category", "route", "duration", "validFrom", "validTo", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles and roles"
+    },
+    "/busPasses/{passId}": {
+      "schema": "BusPass",
+      "description": "All bus passes issued in the system"
+    }
+  }
+}

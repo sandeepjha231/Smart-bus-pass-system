@@ -1,0 +1,6 @@
+{
+  "name": "Smart Bus Pass System",
+  "description": "A modern digital bus pass application with QR code generation, real-time verification for conductors, and easy pass application for students and general users.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,95 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // GLOBAL HELPERS
+    // -------------------------------------------------------------------------
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\\\-]+$'); }
+    
+    // Auth tokens don't contain roles in this app, we look up the user document
+    function getUserData(uid) { 
+      return get(/databases/$(database)/documents/users/$(uid)).data; 
+    }
+    
+    function isAdmin() { 
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) 
+             && getUserData(request.auth.uid).get('role', 'user') == 'admin'; 
+    }
+    
+    function isConductor() { 
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+             && (getUserData(request.auth.uid).get('role', 'user') == 'conductor' || getUserData(request.auth.uid).get('role', 'user') == 'admin'); 
+    }
+
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // USER PROFILES
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.uid == userId
+          && data.email is string && data.email.size() > 0
+          && data.role in ['user', 'conductor', 'admin']
+          && (data.displayName is string || data.displayName == null);
+      }
+
+      // Allow getting own profile without checking role to avoid recursion on first-time setup
+      allow get: if isSignedIn() && (request.auth.uid == userId || isConductor());
+      allow list: if isSignedIn() && isAdmin();
+      
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming())
+                       && (
+                         incoming().role == 'user' 
+                         || (incoming().role == 'admin' && request.auth.token.email == 'skgamer022004@gmail.com')
+                       );
+      
+      allow update: if isSignedIn() && (
+        // Owners can update their own profile; super admin email can also update their own role
+        (isOwner(userId) && isValidUser(incoming()) && (
+          incoming().role == existing().role || 
+          (incoming().role == 'admin' && request.auth.token.email == 'skgamer022004@gmail.com')
+        ))
+        || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role']))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // BUS PASSES
+    // -------------------------------------------------------------------------
+    match /busPasses/{passId} {
+      function isValidPass(data) {
+        return isValidId(data.passId)
+          && data.userId is string && data.userId.size() > 0
+          && data.name is string && data.name.size() > 0
+          && data.category in ['student', 'general']
+          && data.route is string && data.route.size() > 0
+          && data.duration in ['weekly', 'monthly']
+          && data.status in ['active', 'expired', 'pending']
+          && (data.validFrom is string || data.validFrom == null)
+          && (data.validTo is string || data.validTo == null);
+      }
+
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isConductor());
+      
+      // Pillar 8: Relational check only, NO get()/exists() in list blocks
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() && isOwner(incoming().userId) && isValidPass(incoming());
+      
+      allow update: if isSignedIn() && (
+        isAdmin() || (isConductor() && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+
+      allow delete: if isAdmin();
+    }
+  }
+}
